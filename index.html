@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><meta name="description" content="India IPO live and upcoming dashboard">
+<link rel="manifest" href="manifest.webmanifest">
+<title>IPO Pulse India</title>
+<style>
+:root{--bg:#0b1220;--panel:#121d30;--muted:#9aabc2;--text:#eef4ff;--line:#26364f;--green:#32d296;--amber:#ffc66d;--blue:#7db7ff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1220,#111d32);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:22px max(18px,calc((100% - 1120px)/2));border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-size:23px;font-weight:800;letter-spacing:.2px}.brand span{color:var(--green)}.sub{color:var(--muted);font-size:12px;margin-top:3px}
+button,.chip{border:1px solid var(--line);background:#1a2940;color:var(--text);padding:10px 14px;border-radius:11px;font-weight:650;cursor:pointer}
+button.primary{background:var(--green);color:#062116;border:0}button:disabled{opacity:.55}
+main{max-width:1120px;margin:24px auto;padding:0 16px}.status{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-bottom:18px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}.metric,.card{background:rgba(18,29,48,.94);border:1px solid var(--line);border-radius:16px;padding:16px}
+.metric small{color:var(--muted)}.metric strong{display:block;font-size:27px;margin-top:5px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}.tabs button.active{border-color:var(--green);color:var(--green)}
+.search{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:#111d30;color:var(--text);margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.top{display:flex;justify-content:space-between;gap:10px}.company{font-size:18px;font-weight:750}.tag{font-size:11px;color:var(--blue);border:1px solid #36547a;padding:4px 7px;border-radius:20px;white-space:nowrap}
+.dates{color:var(--muted);font-size:12px;margin:6px 0 14px}.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.stat{background:#0c1728;padding:10px;border-radius:10px}.stat small{color:var(--muted);display:block;font-size:11px}.stat b{font-size:15px}
+.gmp{color:var(--amber)}.days{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}.days table{width:100%;border-collapse:collapse;font-size:12px}.days th,.days td{text-align:right;padding:6px 3px;border-bottom:1px solid #223149}.days th:first-child,.days td:first-child{text-align:left}
+.note{color:var(--muted);font-size:11px;line-height:1.5;margin-top:20px}.empty{text-align:center;color:var(--muted);padding:35px}.error{color:#ff9b9b}
+@media(max-width:680px){.metrics{grid-template-columns:repeat(3,1fr);gap:7px}.metric{padding:11px}.metric strong{font-size:21px}.grid{grid-template-columns:1fr}.metric small{font-size:10px}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">IPO <span>PULSE</span> INDIA</div><div class="sub">Live & upcoming IPO tracker</div></div><button id="refresh" class="primary">↻ Refresh now</button></header>
+<main>
+<div class="status"><span id="feedStatus">Connecting to IPO data feed…</span><span>Auto-refresh: every 10 minutes · <span id="lastUpdated">Not updated yet</span></span></div>
+<section class="metrics">
+ <div class="metric"><small>LIVE IPOs</small><strong id="liveCount">—</strong></div>
+ <div class="metric"><small>UPCOMING IPOs</small><strong id="upcomingCount">—</strong></div>
+ <div class="metric"><small>NEXT REFRESH</small><strong id="countdown">10:00</strong></div>
+</section>
+<div class="tabs"><button class="active" data-tab="all">All</button><button data-tab="live">Live now</button><button data-tab="upcoming">Upcoming</button><button data-board="mainboard">Mainboard</button><button data-board="sme">SME</button></div>
+<input id="search" class="search" placeholder="Search IPO or company name…">
+<section id="ipoList" class="grid"><div class="empty">Waiting for live IPO feed…</div></section>
+<p class="note">Data availability depends on the connected provider. Subscription figures should be sourced from NSE/BSE or an authorized data provider. GMP is unofficial, unverified and outside the regulated exchange framework; it is not an exchange quote, assured listing price or investment recommendation. Always verify issue dates and subscription figures with official exchange/issuer information.</p>
+</main>
+<script>
+/*
+  CONNECT YOUR BACKEND:
+  Set API_URL to your deployed endpoint. It must return JSON:
+  { "updatedAt":"ISO date", "ipos":[
+    { "name":"Example Ltd","board":"Mainboard","status":"live|upcoming",
+      "openDate":"2026-12-30","closeDate":"2027-01-02",
+      "priceBand":"₹100–₹105","lotSize":"140 shares","issueSize":"₹500 Cr",
+      "gmp":{"value":"₹12","percent":"11.4%","source":"Source name","updatedAt":"ISO date"},
+      "subscription":[{"day":"Day 1","qib":"0.8x","nii":"1.2x","retail":"2.1x","total":"1.5x"}]
+    }
+  ]}
+*/
+const API_URL = "/api/ipos";
+let records=[], tab="all", board="all", nextRefresh=600, busy=false;
+const $=id=>document.getElementById(id);
+function fmtDate(s){if(!s)return "—";let d=new Date(s+"T00:00:00");return isNaN(d)?"—":d.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});}
+function esc(s){return String(s??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function card(x){
+ const g=x.gmp||{}, rows=(x.subscription||[]).map(d=>`<tr><td>${esc(d.day)}</td><td>${esc(d.qib)}</td><td>${esc(d.nii)}</td><td>${esc(d.retail)}</td><td>${esc(d.total)}</td></tr>`).join("");
+ return `<article class="card"><div class="top"><div class="company">${esc(x.name)}</div><span class="tag">${esc(x.board||"IPO")}</span></div>
+ <div class="dates">${x.status==="live"?"● LIVE NOW":"◷ UPCOMING"} · Opens ${fmtDate(x.openDate)} · Closes ${fmtDate(x.closeDate)}</div>
+ <div class="stats">
+ <div class="stat"><small>PRICE BAND</small><b>${esc(x.priceBand)}</b></div><div class="stat"><small>LOT SIZE</small><b>${esc(x.lotSize)}</b></div>
+ <div class="stat"><small>ISSUE SIZE</small><b>${esc(x.issueSize)}</b></div><div class="stat"><small>GMP (unofficial)</small><b class="gmp">${esc(g.value||"Not available")} ${g.percent?`(${esc(g.percent)})`:""}</b><small>${g.source?`Source: ${esc(g.source)}`:"No source connected"} ${g.updatedAt?`· ${new Date(g.updatedAt).toLocaleString("en-IN")}`:""}</small></div></div>
+ <div class="days"><b>Daily subscription</b>${rows?`<table><thead><tr><th>Day</th><th>QIB</th><th>NII</th><th>Retail</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>`:"<div class='sub'>Subscription data will appear once bidding starts.</div>"}</div></article>`;
+}
+function render(){
+ const q=$("search").value.toLowerCase();
+ const arr=records.filter(x=>(tab==="all"||x.status===tab)&&(board==="all"||String(x.board).toLowerCase()===board)&&String(x.name).toLowerCase().includes(q));
+ $("ipoList").innerHTML=arr.length?arr.map(card).join(""):"<div class='empty'>No live or upcoming IPOs found.</div>";
+ $("liveCount").textContent=records.filter(x=>x.status==="live").length;
+ $("upcomingCount").textContent=records.filter(x=>x.status==="upcoming").length;
+}
+async function refresh(){
+ if(busy)return;busy=true;$("refresh").disabled=true;$("feedStatus").textContent="Refreshing data…";
+ try{
+  const r=await fetch(API_URL,{cache:"no-store"});
+  if(!r.ok)throw new Error("API returned "+r.status);
+  const data=await r.json();records=(data.ipos||[]).filter(x=>["live","upcoming"].includes(x.status));
+  $("lastUpdated").textContent=data.updatedAt?new Date(data.updatedAt).toLocaleString("en-IN"):new Date().toLocaleString("en-IN");
+  $("feedStatus").textContent="Feed connected";$("feedStatus").className="";
+  render();
+ }catch(e){
+  $("feedStatus").textContent="Live feed not connected · "+e.message;$("feedStatus").className="error";
+  if(!records.length)$("ipoList").innerHTML="<div class='empty'>Could not reach the live data feed. Check your connection and retry. Previously cached data, if available, may still be shown.</div>";
+ }finally{busy=false;$("refresh").disabled=false;nextRefresh=600;}
+}
+$("refresh").addEventListener("click",refresh);$("search").addEventListener("input",render);
+document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.classList.remove("active"));b.classList.add("active");tab=b.dataset.tab;render();}));
+document.querySelectorAll("[data-board]").forEach(b=>b.addEventListener("click",()=>{board=board===b.dataset.board?"all":b.dataset.board;document.querySelectorAll("[data-board]").forEach(x=>x.classList.toggle("active",x.dataset.board===board));render();}));
+setInterval(()=>{nextRefresh=Math.max(0,nextRefresh-1);$("countdown").textContent=`${String(Math.floor(nextRefresh/60)).padStart(2,"0")}:${String(nextRefresh%60).padStart(2,"0")}`;if(nextRefresh===0)refresh();},1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
+window.addEventListener("pageshow",refresh);
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
+</script>
+</body></html>
