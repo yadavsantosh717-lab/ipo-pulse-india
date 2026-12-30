@@ -1,0 +1,20 @@
+{
+  "name": "ipo-pulse-india",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-30",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "IPO_CACHE",
+      "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/10 * * * *"
+    ]
+  }
+}

@@ -1,0 +1,1 @@
+Third-party data attribution: ipos.markets. This project is an independent dashboard and is not affiliated with NSE, BSE, SEBI, Cloudflare, or ipos.markets. Verify current upstream terms and legal permissions before public/commercial use.
